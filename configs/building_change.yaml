@@ -1,0 +1,13 @@
+task: building_change
+title: "建筑变化检测"
+preset: building_change
+tiling:
+  tile_size: 512
+  overlap: 64
+  merge_method: gaussian
+outputs:
+  formats: [geotiff, geojson, shp]
+  save_tiles: false
+postprocess:
+  min_area_px: 50
+  simplify_tolerance: 0.0

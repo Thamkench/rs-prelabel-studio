@@ -1,0 +1,13 @@
+task: segmentation
+title: "单期语义分割"
+preset: rs_semantic_6cls
+tiling:
+  tile_size: 512
+  overlap: 0
+  merge_method: gaussian
+outputs:
+  formats: [geotiff, geojson, shp]
+  save_tiles: false
+postprocess:
+  min_area_px: 100
+  simplify_tolerance: 0.0

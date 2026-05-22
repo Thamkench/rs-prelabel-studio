@@ -1,0 +1,7 @@
+background
+water,river,lake,pond,reservoir
+forest,woodland,tree,trees
+low vegetation,grass,shrub,meadow,cropland
+bare land,bareland,barren,soil,sand,ground
+impervious surface,road,pavement,concrete,asphalt,hardscape
+building,roof,house

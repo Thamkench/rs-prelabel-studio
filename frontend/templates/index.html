@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ app_title }}</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260521-2" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Remote Sensing Prelabel Workbench</p>
+          <h1>RS Prelabel Studio</h1>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="panel panel-left">
+          <div class="panel-head">
+            <h2>任务配置</h2>
+            <p>预设类别与开放词汇混合配置</p>
+          </div>
+
+          <section class="config-group">
+            <div class="config-group-head">
+              <strong>基础设置</strong>
+            </div>
+            <div class="field-group">
+              <label for="task-name">任务名称</label>
+              <input id="task-name" type="text" />
+            </div>
+            <div class="field-group">
+              <label for="task-mode">任务模式</label>
+              <div class="custom-select" data-select="task-mode">
+                <button id="task-mode-trigger" class="custom-select-trigger" type="button"></button>
+                <div id="task-mode-menu" class="custom-select-menu"></div>
+                <select id="task-mode" class="native-select-hidden"></select>
+              </div>
+            </div>
+          </section>
+
+          <section class="config-group">
+            <div class="config-group-head">
+              <strong>影像输入</strong>
+            </div>
+            <div class="field-grid one-col compact-grid">
+              <div class="field-group">
+                <label id="image-a-title" for="image-a">单期影像</label>
+                <div class="upload-card" data-target="image-a">
+                  <input id="image-a-file" class="upload-input" type="file" accept=".tif,.tiff" />
+                  <button id="image-a-browse" class="upload-wide-btn" type="button">选择影像</button>
+                  <p id="image-a-label" class="upload-file-note"></p>
+                </div>
+                <input id="image-a" type="hidden" />
+              </div>
+              <div class="field-group pair-only">
+                <label id="image-b-title" for="image-b">影像 B</label>
+                <div class="upload-card" data-target="image-b">
+                  <input id="image-b-file" class="upload-input" type="file" accept=".tif,.tiff" />
+                  <button id="image-b-browse" class="upload-wide-btn" type="button">选择影像</button>
+                  <p id="image-b-label" class="upload-file-note"></p>
+                </div>
+                <input id="image-b" type="hidden" />
+              </div>
+            </div>
+            <div class="switch-row">
+              <label class="checkbox">
+                <input id="alignment-enabled" type="checkbox" />
+                <span>运行前自动做重投影 / 配准转换</span>
+              </label>
+              <span id="alignment-state" class="inline-note">当前未启用转换</span>
+            </div>
+          </section>
+
+          <section class="config-group class-config-group">
+            <div class="class-section-toggle">
+              <div>
+                <strong>类别与提示词</strong>
+              </div>
+              <span id="class-section-count" class="class-count-pill">0 类</span>
+            </div>
+            <p id="class-summary-text" class="inline-note">背景类默认隐式保留。</p>
+            <div id="class-summary-table" class="class-summary-table"></div>
+            <div id="class-list" class="class-list"></div>
+            <div class="class-footer">
+              <button id="add-class-btn" class="secondary-btn" type="button">新增自定义类别</button>
+            </div>
+          </section>
+
+          <section class="config-group compact-config-group">
+            <div class="config-group-head">
+              <strong>切块与导出</strong>
+            </div>
+            <div class="field-grid three-cols compact-grid">
+              <div class="field-group">
+                <label for="tile-size">切块大小</label>
+                <input id="tile-size" type="number" min="128" step="64" />
+              </div>
+              <div class="field-group">
+                <label for="overlap">重叠像素</label>
+                <input id="overlap" type="number" min="0" step="16" />
+              </div>
+              <div class="field-group">
+                <label for="merge-method">融合方式</label>
+                <div class="custom-select" data-select="merge-method">
+                  <button id="merge-method-trigger" class="custom-select-trigger" type="button"></button>
+                  <div id="merge-method-menu" class="custom-select-menu"></div>
+                  <select id="merge-method" class="native-select-hidden"></select>
+                </div>
+              </div>
+            </div>
+            <div class="field-grid three-cols compact-grid">
+              <div class="field-group">
+                <label for="min-area-px">最小斑块面积</label>
+                <input id="min-area-px" type="number" min="0" step="10" />
+              </div>
+              <div class="field-group">
+                <label for="simplify-tolerance">矢量简化</label>
+                <input id="simplify-tolerance" type="number" min="0" step="0.1" />
+              </div>
+              <div class="field-group">
+                <label class="checkbox compact">
+                  <input id="save-tiles" type="checkbox" />
+                  <span>保存切块结果</span>
+                </label>
+              </div>
+            </div>
+            <div class="field-group">
+              <label>输出格式</label>
+              <div id="output-formats" class="chip-row"></div>
+            </div>
+          </section>
+
+          <div class="actions sticky-actions">
+            <button id="create-run-task-btn" class="primary-btn" type="button">创建并运行</button>
+          </div>
+        </section>
+
+        <section class="panel panel-center">
+          <div class="panel-head">
+            <h2>工作台视图</h2>
+          </div>
+
+          <div class="hero-stage">
+            <div class="hero-copy">
+              <p class="eyebrow">Scene Workspace</p>
+              <h3>遥感预标注工作台</h3>
+              <p>
+                面对新任务，快速生成推理结果作为标注参考与 baseline，把预标注、导出和结果浏览收敛到一套稳定流程里。
+              </p>
+            </div>
+            <div class="hero-grid">
+              <article class="metric-card compact">
+                <span>处理进度</span>
+                <strong>Ready To Run</strong>
+                <div class="hero-progress">
+                  <div class="hero-progress-fill" style="width: 34%"></div>
+                </div>
+                <p>完成配置后即可提交任务，生成预标注结果与导出文件。</p>
+              </article>
+              <article class="metric-card compact">
+                <span>支持任务</span>
+                <strong>语义分割 / 建筑变化检测 / 语义变化检测</strong>
+                <p>覆盖单景语义分割、二值建筑变化和多类语义变化检测。</p>
+              </article>
+              <article class="metric-card compact">
+                <span>输出结果</span>
+                <strong>TIF · GeoJSON · SHP</strong>
+                <p>既可做标注参考，也可直接作为 baseline 结果检查。</p>
+              </article>
+            </div>
+          </div>
+
+          <div class="placeholder-map">
+            <div id="preview-single" class="preview-single hidden">
+              <img id="preview-single-image" alt="影像预览" draggable="false" />
+              <img id="preview-single-overlay" class="preview-result-layer hidden" alt="结果叠加" draggable="false" />
+            </div>
+            <div id="preview-compare" class="preview-compare hidden">
+              <img id="preview-image-a" class="preview-base" alt="影像 A 预览" draggable="false" />
+              <div id="preview-clip" class="preview-clip">
+                <img id="preview-image-b" class="preview-overlay" alt="影像 B 预览" draggable="false" />
+              </div>
+              <img id="preview-compare-overlay" class="preview-result-layer hidden" alt="结果叠加" draggable="false" />
+              <input id="preview-slider" class="preview-slider" type="range" min="0" max="100" value="50" />
+              <div id="preview-divider" class="preview-divider">
+                <span class="preview-divider-handle"></span>
+              </div>
+              <div class="preview-labels">
+                <span>A</span>
+                <span>B</span>
+              </div>
+            </div>
+            <div id="preview-meta" class="preview-meta hidden">
+              <span id="preview-meta-top">CRS / 分辨率</span>
+              <span id="preview-meta-bottom">坐标</span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel panel-right">
+          <div class="panel-head">
+            <h2>运行与结果</h2>
+            <p>执行后展示当前进度、设置与输出</p>
+          </div>
+          <div id="run-status-panel" class="result-panel empty">
+            任务开始执行后显示运行状态。
+          </div>
+          <div class="panel-head compact-head">
+            <h2>结果可视化</h2>
+            <p>控制结果叠加与图例显示</p>
+          </div>
+          <div id="visualization-panel" class="result-panel empty">任务执行后显示图例与叠加控制。</div>
+        </aside>
+      </main>
+    </div>
+
+    <template id="class-card-template">
+      <article class="class-card">
+        <div class="class-card-title-row">
+          <strong class="class-card-title">类别编辑</strong>
+          <button class="class-card-close icon-btn" type="button" aria-label="收起">×</button>
+        </div>
+        <div class="class-card-head">
+          <input class="class-enabled-input" type="hidden" value="true" />
+          <input class="class-name-input" type="text" placeholder="内部名，例如 water" />
+          <input class="class-display-input" type="text" placeholder="显示名，例如 水域" />
+          <input class="class-color-input" type="color" value="#3c96ff" />
+        </div>
+        <div class="prompt-list"></div>
+        <button class="prompt-add-btn subtle-add-btn" type="button">+ 添加提示词</button>
+      </article>
+    </template>
+
+    <script src="/static/app.js?v=20260521-2"></script>
+  </body>
+</html>

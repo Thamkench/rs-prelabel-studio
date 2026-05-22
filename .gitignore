@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local agent / tool metadata
+.codex/
+.agents/
+
+# Build / cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Runtime outputs
+outputs/
+uploads/
+*.log
+
+# Seg2Change runtime artifacts
+seg2change/outputs/
+seg2change/weights/
+seg2change/exp/CK/
+
+# Large local datasets / temporary assets
+*.tif
+*.tiff
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.bin
+*.zip
+*.tar
+*.tar.gz
+*.7z
+
+# Keep repository documentation assets if added later
+!docs/images/
+!docs/images/**
