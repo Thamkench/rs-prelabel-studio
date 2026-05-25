@@ -9,6 +9,7 @@ from adapters.building_change import BuildingChangeAdapter
 from adapters.segmentation import SegmentationAdapter
 from adapters.semantic_change import SemanticChangeAdapter
 from backend.schemas.tasks import TaskCreate, TaskMode, TaskRecord, TaskStatus, TaskSummary
+from backend.services.raster_validation import validate_image_readable, validate_raster_readable
 
 
 class TaskStore:
@@ -43,6 +44,7 @@ class TaskStore:
             return self._tasks.get(task_id)
 
     def create_task(self, payload: TaskCreate) -> TaskRecord:
+        self._validate_task_inputs(payload)
         now = datetime.utcnow()
         task_id = uuid4().hex[:12]
         stage = "alignment_queued" if payload.alignment.enabled else "queued"
@@ -102,6 +104,14 @@ class TaskStore:
             task.runtime["error"] = error_message
             task.updated_at = datetime.utcnow()
 
+    def set_task_runtime_field(self, task_id: str, key: str, value) -> None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return
+            task.runtime[key] = value
+            task.updated_at = datetime.utcnow()
+
     def _prepare_task_runtime(self, task: TaskRecord):
         adapter = self._adapters.get(task.mode)
         if adapter is None:
@@ -131,6 +141,15 @@ class TaskStore:
         if mode == TaskMode.SEMANTIC_CHANGE:
             return "已生成语义变化任务的六类模板子集和运行配置。"
         return "任务已准备完成。"
+
+    @staticmethod
+    def _validate_task_inputs(payload: TaskCreate) -> None:
+        image_modes = {TaskMode.SEGMENTATION, TaskMode.BUILDING_CHANGE, TaskMode.SEMANTIC_CHANGE}
+        validator = validate_image_readable if payload.mode in image_modes else validate_raster_readable
+        if payload.image_a:
+            validator(payload.image_a, "影像 A")
+        if payload.mode in {TaskMode.BUILDING_CHANGE, TaskMode.SEMANTIC_CHANGE, TaskMode.ALIGNMENT} and payload.image_b:
+            validator(payload.image_b, "影像 B")
 
     @staticmethod
     def _build_default_artifacts(task_id: str, mode: TaskMode) -> dict[str, str]:

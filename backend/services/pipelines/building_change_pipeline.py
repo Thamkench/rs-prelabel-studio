@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
+import geopandas as gpd
 import numpy as np
 import rasterio
 from rasterio.windows import Window
+from shapely.geometry import shape as shapely_shape
 from tqdm import tqdm
 
 from backend.services.alignment import align_to_reference
@@ -20,10 +22,12 @@ from backend.services.pipelines.semantic_change_pipeline import (
     check_file_exists,
     infer_binary_change_on_patch,
     image_to_tensor,
+    iter_binary_change_features,
     load_runtime_manifest,
     read_patch_rgb,
     run_segmentation_on_patch,
     save_temp_patch_image,
+    write_geojson_stream,
 )
 from backend.services.raster_preview import build_binary_preview
 
@@ -39,6 +43,7 @@ class BuildingChangePipelineConfig:
     dino_small_ckpt: str
     dino_base_ckpt: str
     device: str = "cuda"
+    dino_size: int = 504
     out_size: int = 512
     patch_size: int = 512
     stride: int = 512
@@ -48,6 +53,9 @@ class BuildingChangePipelineConfig:
     encoder_size: str = "base"
     dino_ft: str = "frozen"
     nclass: int = 2
+    min_area_px_change: int = 100
+    simplify_tolerance_px: float = 0.0
+    connectivity: int = 8
     rgb_scale_mode: str = "auto"
     keep_temp_patches: bool = False
     alignment_enabled: bool = False
@@ -80,6 +88,11 @@ def run_building_change_pipeline(
     check_file_exists(config.classname_path, "classname 配置")
     check_file_exists(config.manifest_path, "manifest 配置")
     check_file_exists(config.change_head_ckpt, "Seg2Change change head 权重")
+    class_names, _, _ = load_runtime_manifest(config.manifest_path)
+    try:
+        building_class_idx = class_names.index("building")
+    except ValueError as exc:
+        raise RuntimeError("manifest 中缺少 building 类，无法提取建筑变化 mask。") from exc
 
     torch = __import__("torch")
     device = torch.device(config.device)
@@ -129,8 +142,8 @@ def run_building_change_pipeline(
                     patch_a_path = save_temp_patch_image(config, patch_a_rgb, "building_A", row, col)
                     patch_b_path = save_temp_patch_image(config, patch_b_rgb, "building_B", row, col)
                     try:
-                        img_a_tensor = image_to_tensor(patch_a_rgb, config.out_size, device)
-                        img_b_tensor = image_to_tensor(patch_b_rgb, config.out_size, device)
+                        img_a_tensor = image_to_tensor(patch_a_rgb, config.dino_size, device)
+                        img_b_tensor = image_to_tensor(patch_b_rgb, config.dino_size, device)
                         seg_a = run_segmentation_on_patch(seg_model, img_a_tensor, patch_a_path, config.out_size)
                         seg_b = run_segmentation_on_patch(seg_model, img_b_tensor, patch_b_path, config.out_size)
                         change = infer_binary_change_on_patch(
@@ -141,8 +154,9 @@ def run_building_change_pipeline(
                             img_b_tensor,
                             seg_a,
                             seg_b,
-                            2,
+                            len(class_names),
                             device,
+                            target_class_indices=[building_class_idx],
                         )
                         change_np = change.detach().cpu().numpy().astype(np.uint8)
                     finally:
@@ -156,9 +170,37 @@ def run_building_change_pipeline(
                     emit("tiling", 0.12 + (pbar.n / max(total_patches, 1)) * 0.86, f"正在推理 patch {pbar.n}/{total_patches}")
             pbar.close()
 
+    vector_paths: Dict[str, str] = {}
+    emit("vectorizing", 0.96, "正在生成建筑变化矢量结果")
+    vector_dir = config.output_path / "vectors"
+    vector_dir.mkdir(exist_ok=True)
+    with rasterio.open(output_path) as src:
+        crs_name = src.crs.to_string() if src.crs is not None else None
+        crs = src.crs
+    geojson_path = str(vector_dir / "building_change.geojson")
+    features = list(iter_binary_change_features(str(output_path), config))
+    write_geojson_stream(geojson_path, crs_name, iter(features))
+    shp_path = str(vector_dir / "building_change.shp")
+    records = []
+    for feature in features:
+        props = feature["properties"].copy()
+        props["geometry"] = shapely_shape(feature["geometry"])
+        records.append(props)
+    if records:
+        gdf = gpd.GeoDataFrame(records, geometry="geometry", crs=crs)
+        gdf.to_file(shp_path)
+    else:
+        gdf = gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs=crs)
+        gdf.to_file(shp_path)
+    vector_paths = {
+        "vector_geojson": geojson_path,
+        "vector_shp": shp_path,
+    }
+
     emit("completed", 1.0, "建筑变化检测完成")
     overlay_preview = build_binary_preview(str(output_path), changed_color="#FFFFFF", bg_color="#111111")
     return {
         "rasters": {"change_raster": str(output_path)},
+        "vectors": vector_paths,
         "previews": {"overlay": overlay_preview},
     }

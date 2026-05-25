@@ -54,7 +54,7 @@ REMOTE_SENSING_PRESETS: list[dict[str, Any]] = [
                 "name": "building",
                 "display_name": "建筑",
                 "color": "#E65A42",
-                "prompts": ["building", "roof", "house"],
+                "prompts": ["building", "roof", "house", "apartment", "residential", "materials"],
             }
         ],
     },

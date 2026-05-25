@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{{ app_title }}</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260521-2" />
+    <link rel="stylesheet" href="/static/styles.css?v=20260522-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -48,7 +48,7 @@
               <div class="field-group">
                 <label id="image-a-title" for="image-a">单期影像</label>
                 <div class="upload-card" data-target="image-a">
-                  <input id="image-a-file" class="upload-input" type="file" accept=".tif,.tiff" />
+                  <input id="image-a-file" class="upload-input" type="file" accept=".tif,.tiff,.png,.jpg,.jpeg" />
                   <button id="image-a-browse" class="upload-wide-btn" type="button">选择影像</button>
                   <p id="image-a-label" class="upload-file-note"></p>
                 </div>
@@ -57,7 +57,7 @@
               <div class="field-group pair-only">
                 <label id="image-b-title" for="image-b">影像 B</label>
                 <div class="upload-card" data-target="image-b">
-                  <input id="image-b-file" class="upload-input" type="file" accept=".tif,.tiff" />
+                  <input id="image-b-file" class="upload-input" type="file" accept=".tif,.tiff,.png,.jpg,.jpeg" />
                   <button id="image-b-browse" class="upload-wide-btn" type="button">选择影像</button>
                   <p id="image-b-label" class="upload-file-note"></p>
                 </div>
@@ -233,6 +233,6 @@
       </article>
     </template>
 
-    <script src="/static/app.js?v=20260521-2"></script>
+    <script src="/static/app.js?v=20260522-1"></script>
   </body>
 </html>

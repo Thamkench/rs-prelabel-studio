@@ -241,6 +241,10 @@ def run_segmentation_pipeline(
         profile = build_single_band_profile(src, dtype="uint8", nodata=0)
         rgb_profile = build_rgb_profile(src, nodata=0)
         logits_profile = src.profile.copy()
+        logits_profile.pop("photometric", None)
+        logits_profile.pop("compress", None)
+        logits_profile.pop("interleave", None)
+        logits_profile.pop("jpeg_quality", None)
         logits_profile.update(
             driver="GTiff",
             height=src.height,
@@ -259,8 +263,10 @@ def run_segmentation_pipeline(
         weights_accum_path = config.output_path / "rasters" / "_seg_weights_accum.tif"
 
         with ExitStack() as stack:
-            dst_logits = stack.enter_context(rasterio.open(logits_accum_path, "w", **logits_profile))
-            dst_weights = stack.enter_context(rasterio.open(weights_accum_path, "w", **weight_profile))
+            # These temporary accumulators are updated window-by-window and must
+            # be readable during the same pass, so open them in read/write mode.
+            dst_logits = stack.enter_context(rasterio.open(logits_accum_path, "w+", **logits_profile))
+            dst_weights = stack.enter_context(rasterio.open(weights_accum_path, "w+", **weight_profile))
             pbar = tqdm(total=total_patches, desc="Segmentation inference", unit="patch", dynamic_ncols=True)
             emit("tiling", 0.10, f"开始单期分割，共 {total_patches} 个 patch")
             for row in rows:

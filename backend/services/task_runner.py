@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import traceback
 from typing import Any
 
 from backend.schemas.tasks import TaskMode, TaskStatus
@@ -33,6 +34,7 @@ class TaskRunner:
         task = task_store.get_task(task_id)
         if task is None:
             return
+        task_store.update_task_state(task_id, TaskStatus.RUNNING, 0.03, "initializing", "开始初始化语义变化检测任务")
 
         config_path = task.artifacts.get("pipeline_config_path")
         if not config_path:
@@ -54,12 +56,14 @@ class TaskRunner:
             task_store.update_task_state(task_id, TaskStatus.COMPLETED, 1.0, "completed", "语义变化检测完成")
         except Exception as exc:
             task_store.set_task_error(task_id, str(exc))
+            task_store.set_task_runtime_field(task_id, "traceback", traceback.format_exc())
             task_store.update_task_state(task_id, TaskStatus.FAILED, 1.0, "failed", f"任务失败: {exc}")
 
     def _run_segmentation_task(self, task_id: str) -> None:
         task = task_store.get_task(task_id)
         if task is None:
             return
+        task_store.update_task_state(task_id, TaskStatus.RUNNING, 0.03, "initializing", "开始初始化语义分割任务")
         config_path = task.artifacts.get("pipeline_config_path")
         if not config_path:
             task_store.update_task_state(task_id, TaskStatus.FAILED, 0.0, "failed", "缺少 pipeline_config_path")
@@ -77,12 +81,14 @@ class TaskRunner:
             task_store.update_task_state(task_id, TaskStatus.COMPLETED, 1.0, "completed", "语义分割完成")
         except Exception as exc:
             task_store.set_task_error(task_id, str(exc))
+            task_store.set_task_runtime_field(task_id, "traceback", traceback.format_exc())
             task_store.update_task_state(task_id, TaskStatus.FAILED, 1.0, "failed", f"任务失败: {exc}")
 
     def _run_building_change_task(self, task_id: str) -> None:
         task = task_store.get_task(task_id)
         if task is None:
             return
+        task_store.update_task_state(task_id, TaskStatus.RUNNING, 0.03, "initializing", "开始初始化建筑变化检测任务")
         config_path = task.artifacts.get("pipeline_config_path")
         if not config_path:
             task_store.update_task_state(task_id, TaskStatus.FAILED, 0.0, "failed", "缺少 pipeline_config_path")
@@ -103,6 +109,7 @@ class TaskRunner:
             task_store.update_task_state(task_id, TaskStatus.COMPLETED, 1.0, "completed", "建筑变化检测完成")
         except Exception as exc:
             task_store.set_task_error(task_id, str(exc))
+            task_store.set_task_runtime_field(task_id, "traceback", traceback.format_exc())
             task_store.update_task_state(task_id, TaskStatus.FAILED, 1.0, "failed", f"任务失败: {exc}")
 
 

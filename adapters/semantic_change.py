@@ -40,6 +40,7 @@ class SemanticChangeAdapter(BaseAdapter):
             "dino_ft": "frozen",
             "nclass": 2,
             "save_vector": True,
+            "save_tiles": payload["outputs"]["save_tiles"],
             "min_area_px_change": payload["tiling"]["min_area_px"],
             "min_area_px_semantic": payload["tiling"]["min_area_px"],
             "connectivity": 8,

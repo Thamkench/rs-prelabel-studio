@@ -91,6 +91,7 @@ class SemanticChangePipelineConfig:
     dino_ft: str = "frozen"
     nclass: int = 2
     save_vector: bool = True
+    save_tiles: bool = False
     min_area_px_change: int = 100
     min_area_px_semantic: int = 100
     connectivity: int = 8
@@ -146,6 +147,12 @@ def ensure_dirs(config: SemanticChangePipelineConfig) -> None:
     (config.output_path / "rasters").mkdir(exist_ok=True)
     (config.output_path / "vectors").mkdir(exist_ok=True)
     config.temp_patch_dir.mkdir(exist_ok=True)
+    if config.save_tiles:
+        (config.output_path / "tiles" / "image_a").mkdir(parents=True, exist_ok=True)
+        (config.output_path / "tiles" / "image_b").mkdir(parents=True, exist_ok=True)
+        (config.output_path / "tiles" / "seg_a_color").mkdir(parents=True, exist_ok=True)
+        (config.output_path / "tiles" / "seg_b_color").mkdir(parents=True, exist_ok=True)
+        (config.output_path / "tiles" / "semantic_change_color").mkdir(parents=True, exist_ok=True)
 
 
 def check_file_exists(path: str, name: str) -> None:
@@ -356,6 +363,7 @@ def infer_binary_change_on_patch(
     seg_pred_b: torch.Tensor,
     class_count: int,
     device: torch.device,
+    target_class_indices: Optional[List[int]] = None,
 ):
     sam_enc_feats_a = get_img_feature_dinov2(backbone_dino, config.encoder_size, img_a_tensor)
     sam_enc_feats_b = get_img_feature_dinov2(backbone_dino, config.encoder_size, img_b_tensor)
@@ -372,7 +380,9 @@ def infer_binary_change_on_patch(
     pred_mask_b = torch.zeros_like(pred, dtype=torch.bool)
     target_size = pred.shape[-2:]
 
-    for class_idx in range(1, class_count):
+    active_class_indices = target_class_indices if target_class_indices is not None else list(range(1, class_count))
+
+    for class_idx in active_class_indices:
         mask_a = resize_bool_mask(class_masks_a[class_idx].unsqueeze(1).to(device), target_size)
         mask_b = resize_bool_mask(class_masks_b[class_idx].unsqueeze(1).to(device), target_size)
         pred_mask_a |= mask_a
@@ -464,6 +474,10 @@ def process_patch(
 
 def build_single_band_profile(src, dtype="uint8", nodata=0):
     profile = src.profile.copy()
+    profile.pop("photometric", None)
+    profile.pop("compress", None)
+    profile.pop("interleave", None)
+    profile.pop("jpeg_quality", None)
     profile.update(
         driver="GTiff",
         height=src.height,
@@ -481,6 +495,10 @@ def build_single_band_profile(src, dtype="uint8", nodata=0):
 
 def build_rgb_profile(src, nodata=0):
     profile = src.profile.copy()
+    profile.pop("photometric", None)
+    profile.pop("compress", None)
+    profile.pop("interleave", None)
+    profile.pop("jpeg_quality", None)
     profile.update(
         driver="GTiff",
         height=src.height,
@@ -518,6 +536,15 @@ def build_semantic_color_chw(transition_id_map: np.ndarray, class_names: List[st
         rgb[0][mask] = color[0]
         rgb[1][mask] = color[1]
         rgb[2][mask] = color[2]
+    return rgb
+
+
+def build_label_color_chw(label_map: np.ndarray, palette: np.ndarray) -> np.ndarray:
+    h, w = label_map.shape
+    rgb = np.zeros((3, h, w), dtype=np.uint8)
+    valid = (label_map >= 0) & (label_map < len(palette))
+    for channel in range(3):
+        rgb[channel][valid] = palette[label_map[valid], channel]
     return rgb
 
 
@@ -765,6 +792,10 @@ def run_semantic_change_pipeline(
         raise ValueError("当前重写版 pipeline 暂要求 stride == patch_size。")
 
     class_names, _, _ = load_runtime_manifest(config.manifest_path)
+    seg_palette = np.array(
+        [[0, 0, 0]] + [[int(item.color[i:i + 2], 16) for i in (1, 3, 5)] for item in load_runtime_manifest(config.manifest_path)[2]],
+        dtype=np.uint8,
+    )
     ensure_dirs(config)
 
     image_a_path = config.image_a_path
@@ -859,6 +890,29 @@ def run_semantic_change_pipeline(
                         transition_np,
                         class_names,
                     )
+                    if config.save_tiles:
+                        tile_name = f"r{row}_c{col}"
+                        seg_a_color = np.transpose(build_label_color_chw(seg_a_np[:valid_h, :valid_w], seg_palette), (1, 2, 0))
+                        seg_b_color = np.transpose(build_label_color_chw(seg_b_np[:valid_h, :valid_w], seg_palette), (1, 2, 0))
+                        semantic_change_color = np.transpose(
+                            build_semantic_color_chw(transition_np[:valid_h, :valid_w], class_names),
+                            (1, 2, 0),
+                        )
+                        Image.fromarray(patch_a_rgb[:valid_h, :valid_w]).save(
+                            config.output_path / "tiles" / "image_a" / f"{tile_name}.png"
+                        )
+                        Image.fromarray(patch_b_rgb[:valid_h, :valid_w]).save(
+                            config.output_path / "tiles" / "image_b" / f"{tile_name}.png"
+                        )
+                        Image.fromarray(seg_a_color).save(
+                            config.output_path / "tiles" / "seg_a_color" / f"{tile_name}.png"
+                        )
+                        Image.fromarray(seg_b_color).save(
+                            config.output_path / "tiles" / "seg_b_color" / f"{tile_name}.png"
+                        )
+                        Image.fromarray(semantic_change_color).save(
+                            config.output_path / "tiles" / "semantic_change_color" / f"{tile_name}.png"
+                        )
                     if device.type == "cuda":
                         torch.cuda.empty_cache()
                     pbar.update(1)

@@ -8,23 +8,81 @@ from adapters.base import AdapterResult, BaseAdapter
 from adapters.rs_semantic_catalog import write_runtime_files
 
 
+def build_whu_building_runtime_classes(payload_classes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    building_prompts = ["building", "roof", "house", "apartment", "residential", "materials"]
+    for item in payload_classes:
+        if str(item.get("name", "")).strip() == "building":
+            prompts = [str(prompt).strip() for prompt in item.get("prompts", []) if str(prompt).strip()]
+            if prompts:
+                building_prompts = prompts
+            break
+
+    return [
+        {
+            "canonical_name": "bare_land",
+            "name": "bare_land",
+            "display_name": "裸地",
+            "color": "#C49A69",
+            "prompts": ["bareland", "barren"],
+        },
+        {
+            "canonical_name": "low_vegetation",
+            "name": "low_vegetation",
+            "display_name": "低矮植被",
+            "color": "#9EC56A",
+            "prompts": ["grass"],
+        },
+        {
+            "canonical_name": "impervious_surface",
+            "name": "impervious_surface",
+            "display_name": "道路",
+            "color": "#6E7279",
+            "prompts": ["road"],
+        },
+        {
+            "canonical_name": "car",
+            "name": "car",
+            "display_name": "车辆",
+            "color": "#B0BEC5",
+            "prompts": ["car"],
+        },
+        {
+            "canonical_name": "forest",
+            "name": "forest",
+            "display_name": "林地",
+            "color": "#2E7D4B",
+            "prompts": ["tree", "forest"],
+        },
+        {
+            "canonical_name": "water",
+            "name": "water",
+            "display_name": "水域",
+            "color": "#3C96FF",
+            "prompts": ["water", "river"],
+        },
+        {
+            "canonical_name": "cropland",
+            "name": "cropland",
+            "display_name": "农田",
+            "color": "#D4B26A",
+            "prompts": ["cropland"],
+        },
+        {
+            "canonical_name": "building",
+            "name": "building",
+            "display_name": "建筑",
+            "color": "#E65A42",
+            "prompts": building_prompts,
+        },
+    ]
+
+
 class BuildingChangeAdapter(BaseAdapter):
     def run(self, payload: dict[str, Any]) -> AdapterResult:
         task_id = payload["task_id"]
         output_dir = Path("outputs") / task_id
         runtime_dir = output_dir / "runtime"
-        runtime_files = write_runtime_files(
-            runtime_dir,
-            [
-                {
-                    "canonical_name": "building",
-                    "name": "building",
-                    "display_name": "建筑",
-                    "color": "#E65A42",
-                    "prompts": ["building", "roof", "house"],
-                }
-            ],
-        )
+        runtime_files = write_runtime_files(runtime_dir, build_whu_building_runtime_classes(payload.get("classes", [])))
         pipeline_config_path = runtime_dir / "pipeline_config.json"
         pipeline_config = {
             "image_a_path": payload["image_a"],
@@ -36,6 +94,7 @@ class BuildingChangeAdapter(BaseAdapter):
             "dino_small_ckpt": "seg2change/weights/dinov2/dinov2_vits14_pretrain.pth",
             "dino_base_ckpt": "seg2change/weights/dinov2/dinov2_vitb14_pretrain.pth",
             "device": "cuda",
+            "dino_size": 504,
             "out_size": payload["tiling"]["tile_size"],
             "patch_size": payload["tiling"]["tile_size"],
             "stride": payload["tiling"]["tile_size"],
@@ -45,6 +104,9 @@ class BuildingChangeAdapter(BaseAdapter):
             "encoder_size": "base",
             "dino_ft": "frozen",
             "nclass": 2,
+            "min_area_px_change": payload["tiling"]["min_area_px"],
+            "simplify_tolerance_px": payload["tiling"]["simplify_tolerance"],
+            "connectivity": 8,
             "rgb_scale_mode": "auto",
             "keep_temp_patches": False,
             "alignment_enabled": payload["alignment"]["enabled"],

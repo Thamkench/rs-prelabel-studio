@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,11 @@ from rasterio.warp import transform_bounds
 
 PREVIEW_ROOT = Path("uploads/previews")
 PREVIEW_ROOT.mkdir(parents=True, exist_ok=True)
+
+
+def _stable_preview_name(src_path: Path, suffix: str) -> str:
+    digest = hashlib.md5(str(src_path.resolve()).encode("utf-8")).hexdigest()[:10]
+    return f"{src_path.stem}_{digest}{suffix}"
 
 
 def _to_uint8_rgb(arr_bhw: np.ndarray) -> np.ndarray:
@@ -56,7 +62,7 @@ def _to_uint8_rgb(arr_bhw: np.ndarray) -> np.ndarray:
 
 def build_raster_preview(raster_path: str) -> dict[str, Any]:
     src_path = Path(raster_path)
-    preview_path = PREVIEW_ROOT / f"{src_path.stem}.jpg"
+    preview_path = PREVIEW_ROOT / _stable_preview_name(src_path, ".jpg")
 
     with rasterio.open(src_path) as src:
         max_dim = max(src.width, src.height)
@@ -90,7 +96,7 @@ def build_raster_preview(raster_path: str) -> dict[str, Any]:
 
 def build_colorized_label_preview(raster_path: str, colors: list[str], suffix: str = "color") -> dict[str, Any]:
     src_path = Path(raster_path)
-    preview_path = PREVIEW_ROOT / f"{src_path.stem}_{suffix}.png"
+    preview_path = PREVIEW_ROOT / _stable_preview_name(src_path, f"_{suffix}.png")
 
     palette = np.array([_hex_to_rgb(color) for color in colors], dtype=np.uint8)
 
@@ -124,3 +130,30 @@ def build_binary_preview(raster_path: str, changed_color: str = "#FFFFFF", bg_co
 def _hex_to_rgb(color: str) -> np.ndarray:
     color = color.lstrip("#")
     return np.array([int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)], dtype=np.uint8)
+
+
+def build_generic_image_preview(image_path: str) -> dict[str, Any]:
+    src_path = Path(image_path)
+    preview_path = PREVIEW_ROOT / _stable_preview_name(src_path, ".jpg")
+
+    with Image.open(src_path) as img:
+        rgb = img.convert("RGB")
+        width, height = rgb.size
+        max_dim = max(width, height)
+        scale = 1.0 if max_dim <= 1024 else 1024.0 / max_dim
+        out_w = max(1, int(round(width * scale)))
+        out_h = max(1, int(round(height * scale)))
+        if (out_w, out_h) != (width, height):
+            rgb = rgb.resize((out_w, out_h), Image.BILINEAR)
+        rgb.save(preview_path, format="JPEG", quality=92)
+        return {
+            "preview_path": str(preview_path.resolve()),
+            "preview_url": f"/preview-assets/{preview_path.name}",
+            "width": width,
+            "height": height,
+            "crs": None,
+            "bounds": None,
+            "bounds_4326": None,
+            "resolution": None,
+            "count": 3,
+        }

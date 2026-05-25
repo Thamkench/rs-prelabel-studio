@@ -13,11 +13,73 @@ const state = {
     imageB: null,
   },
   resultOverlay: null,
+  diagnostics: [],
 };
 
 function el(id) {
   return document.getElementById(id);
 }
+
+function pushDiagnostic(message, detail = "") {
+  const text = String(message || "Unknown error");
+  const extra = detail ? String(detail) : "";
+  if (!extra && state.diagnostics.some((item) => item.message === text && !item.detail)) {
+    return;
+  }
+  state.diagnostics.unshift({
+    time: new Date().toISOString(),
+    message: text,
+    detail: extra,
+  });
+  state.diagnostics = state.diagnostics.slice(0, 8);
+  renderDiagnostics();
+}
+
+function renderDiagnostics() {
+  const panel = el("run-status-panel");
+  if (!panel || state.diagnostics.length === 0) {
+    return;
+  }
+  const items = state.diagnostics.map((item) => `
+    <div class="artifact-item">
+      <strong>${item.message}</strong>
+      <span>${item.time}</span>
+      ${item.detail ? `<pre class="artifact-code">${item.detail}</pre>` : ""}
+    </div>
+  `).join("");
+  panel.classList.remove("empty");
+  panel.innerHTML = `
+    <div class="task-detail-card status-card">
+      <div class="artifact-group">
+        <h4>运行时诊断</h4>
+        <div class="artifact-list">${items}</div>
+      </div>
+    </div>
+  `;
+}
+
+window.addEventListener("error", (event) => {
+  pushDiagnostic(event.message || "前端脚本错误", event.error?.stack || "");
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  if (reason instanceof Error) {
+    pushDiagnostic(reason.message || "未处理的 Promise 异常", reason.stack || "");
+  } else {
+    let detail = "";
+    if (typeof reason === "string") {
+      detail = reason;
+    } else {
+      try {
+        detail = JSON.stringify(reason);
+      } catch (error) {
+        detail = String(reason);
+      }
+    }
+    pushDiagnostic("未处理的 Promise 异常", detail);
+  }
+});
 
 async function fetchJson(url, options) {
   const response = await fetch(url, options);
@@ -107,6 +169,9 @@ async function uploadRasterFile(file, targetId) {
   }
   if (targetId === "image-b") {
     state.previews.imageB = payload.preview || null;
+  }
+  if (payload.preview_error) {
+    pushDiagnostic(`预览生成失败: ${payload.filename}`, payload.preview_error);
   }
   renderWorkspacePreview();
   return payload;
@@ -546,6 +611,9 @@ function updatePairVisibility() {
   });
   updateImageAreaLabels();
   renderWorkspacePreview();
+  if (mode === "building_change") {
+    pushDiagnostic("建筑变化检测支持 tif/tiff/png/jpg/jpeg。普通图片可直接检测，但不包含地理参考信息。");
+  }
 }
 
 function updateAlignmentHint() {
@@ -562,6 +630,7 @@ function stageLabel(stage) {
   const labels = {
     queued: "等待执行",
     prepared: "配置已就绪",
+    initializing: "初始化运行环境",
     model_init: "加载模型",
     tiling: "切块推理",
     vectorizing: "矢量导出",
@@ -585,24 +654,13 @@ async function renderTaskDetail(taskId) {
   const statusPanel = el("run-status-panel");
   const visualPanel = el("visualization-panel");
   const task = await fetchJson(`/api/tasks/${taskId}`);
-  const isStarted = task.status === "running" || task.status === "completed" || task.status === "failed";
   const selectedClasses = task.runtime?.selected_classes || [];
-  const errorMessage = task.runtime?.error;
-  const canRun = task.mode === "semantic_change" && task.status !== "running";
+  const canRun = task.status !== "running" && task.status !== "completed";
   const patchProgressText = task.status === "running"
     ? `${Math.round(task.progress * 100)}% · ${stageLabel(task.stage)}`
     : `${Math.round(task.progress * 100)}%`;
-
-  if (!isStarted) {
-    statusPanel.className = "result-panel empty";
-    visualPanel.className = "result-panel empty";
-    statusPanel.textContent = "任务开始执行后显示运行状态。";
-    visualPanel.textContent = "任务执行后显示图例与叠加控制。";
-    state.resultOverlay = null;
-    state.resultOverlayVisible = false;
-    renderWorkspacePreview();
-    return;
-  }
+  const errorText = task.runtime?.error || "";
+  const tracebackText = task.runtime?.traceback || "";
 
   statusPanel.classList.remove("empty");
   visualPanel.classList.remove("empty");
@@ -653,6 +711,18 @@ async function renderTaskDetail(taskId) {
       <div class="detail-actions">
         ${canRun ? '<button id="run-selected-task-btn" class="secondary-btn subtle" type="button">运行当前任务</button>' : ""}
       </div>
+      ${errorText ? `
+        <div class="artifact-group">
+          <h4>错误信息</h4>
+          <p>${errorText}</p>
+        </div>
+      ` : ""}
+      ${tracebackText ? `
+        <div class="artifact-group">
+          <h4>Traceback</h4>
+          <pre class="artifact-code">${tracebackText}</pre>
+        </div>
+      ` : ""}
     </div>
   `;
 
@@ -770,6 +840,15 @@ function buildLegends(task) {
 
 async function startTask(taskId) {
   await fetchJson(`/api/tasks/${taskId}/start`, { method: "POST" });
+  const localTask = state.tasks.find((item) => item.id === taskId);
+  if (localTask) {
+    localTask.status = "pending";
+    localTask.progress = Math.max(localTask.progress || 0, 0.02);
+    localTask.stage = "queued";
+    localTask.message = "任务已进入执行队列";
+  }
+  state.selectedTaskId = taskId;
+  await renderTaskDetail(taskId);
   await refreshTasks(true);
 }
 
@@ -899,7 +978,6 @@ async function bootstrap() {
       const task = await createTask();
       state.tasks.unshift(task);
       state.selectedTaskId = task.id;
-      renderTasks();
       await renderTaskDetail(task.id);
       await startTask(task.id);
     } catch (error) {
